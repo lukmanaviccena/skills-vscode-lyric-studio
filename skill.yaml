@@ -1,0 +1,5 @@
+name: vscode_lyric_studio
+title: "Edit tipografi coding VS Code 3D OLED"
+description: "Buat video tipografi coding VS Code di monitor OLED melengkung 3D vertikal 9:16: lirik lagu ditulis sebagai TypeScript asli per kata, kamera Graph-Editor, ghost text Copilot, dropdown IntelliSense 3D, live replace, Error Lens, ending Terminal Dive, latar #000000 murni, lint Quality Gate v2.2, render deterministik lewat Chrome resmi + FFmpeg, plus konversi TikTok HD 60fps. Gunakan saat pengguna minta edit tipografi coding VS Code atau versi TikTok HD 60fps-nya."
+category: Media
+include_in_prompt: false
