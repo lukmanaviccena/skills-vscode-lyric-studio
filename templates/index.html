@@ -27,8 +27,8 @@
     body.preview-mode #stage { width: 100%; height: 100%; display: block; }
     body.capture-mode { background: #000000; }
     body.capture-mode #controls { display: none !important; }
-    body.capture-mode #video-stage { position: fixed; left: 0; top: 0; width: 1080px; height: 1920px; overflow: hidden; }
-    body.capture-mode #stage { width: 1080px; height: 1920px; display: block; }
+    body.capture-mode #video-stage { position: fixed; left: 0; top: 0; width: 720px; height: 1280px; overflow: hidden; }
+    body.capture-mode #stage { width: 720px; height: 1280px; display: block; }
     #controls {
       display: flex; align-items: center; gap: 12px;
       width: min(760px, 95vw); padding: 10px 16px;
@@ -51,7 +51,7 @@
 <body class="preview-mode">
   <div id="stage-frame">
     <div id="video-stage">
-      <canvas id="stage" width="1080" height="1920"></canvas>
+      <canvas id="stage" width="720" height="1280"></canvas>
     </div>
   </div>
   <div id="controls">
@@ -65,7 +65,7 @@
     </div>
     <div id="time-readout">00.00s</div>
   </div>
-  <audio id="song" src="./assets/edit.mp3" preload="auto"></audio>
+  <audio id="song" src="./assets/edit.wav" preload="none"></audio>
 
   <script type="module">
     import { createTypographyEngine } from './engine.js';
@@ -85,12 +85,13 @@
 
     const engine = await createTypographyEngine(canvas);
     const { duration, fps, width, height, totalFrames, title, author } = engine.meta;
-    document.title = `${title} — ${author} | 120fps 3D VS Code Typography Studio`;
+    document.title = `${title} — ${author} | ${fps}fps 3D VS Code Typography Studio`;
     scrubber.max = String(duration);
 
     let isPlaying = false;
     let currentTime = 0;
     let rafId = 0;
+    let lastFrame = -1;
     let lastWallMs = 0;
 
     function updateUI(t) {
@@ -128,8 +129,12 @@
       else currentTime += Math.min(0.05, (nowMs - lastWallMs) / 1000);
       lastWallMs = nowMs;
       if (currentTime >= duration) { currentTime = duration; stopPlay(); }
-      engine.renderAtTime(currentTime);
-      updateUI(currentTime);
+      const frame = Math.floor(currentTime * fps);
+      if (frame !== lastFrame) {
+        engine.renderAtTime(currentTime);
+        updateUI(currentTime);
+        lastFrame = frame;
+      }
       if (isPlaying) rafId = requestAnimationFrame(tick);
     }
 
@@ -169,7 +174,7 @@
       });
     });
 
-    engine.renderAtTime(0);
+    if (!isCaptureMode) engine.renderAtTime(0);
     updateUI(0);
   </script>
 </body>

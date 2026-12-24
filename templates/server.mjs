@@ -6,39 +6,34 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4174);
 
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.ttf': 'font/ttf',
-  '.otf': 'font/otf',
-  '.woff2': 'font/woff2',
-  '.mp3': 'audio/mpeg',
-  '.wav': 'audio/wav',
-  '.mp4': 'video/mp4',
-  '.png': 'image/png',
-};
+const MIME = new Map([
+  ['/index.html', 'text/html; charset=utf-8'],
+  ['/engine.js', 'text/javascript; charset=utf-8'],
+  ['/src/choreography.js', 'text/javascript; charset=utf-8'],
+  ['/assets/edit_envelopes.json', 'application/json'],
+  ['/assets/CascadiaCode.ttf', 'font/ttf'],
+  ['/assets/edit.wav', 'audio/wav'],
+]);
 
 const server = http.createServer((req, res) => {
-  const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+  const urlPath = (req.url || '/').split('?')[0];
   const rel = urlPath === '/' ? '/index.html' : urlPath;
-  const fullPath = path.resolve(ROOT, '.' + rel);
-  if (!fullPath.startsWith(ROOT)) {
-    res.writeHead(403); res.end('Forbidden'); return;
-  }
+  const mime = MIME.get(rel);
+  if (!mime) { res.writeHead(404); res.end(); return; }
+  const fullPath = path.join(ROOT, rel);
   fs.stat(fullPath, (err, stat) => {
     if (err || !stat.isFile()) {
       res.writeHead(404); res.end('Not Found'); return;
     }
-    const mime = MIME[path.extname(fullPath).toLowerCase()] || 'application/octet-stream';
     const range = req.headers.range;
     if (range) {
       const m = /bytes=(\d+)-(\d*)/.exec(range);
       if (m) {
         const start = parseInt(m[1], 10);
         const end = m[2] ? parseInt(m[2], 10) : stat.size - 1;
+        if (start > end || end >= stat.size) {
+          res.writeHead(416, { 'Content-Range': 'bytes */' + stat.size }); res.end(); return;
+        }
         res.writeHead(206, {
           'Content-Range': `bytes ${start}-${end}/${stat.size}`,
           'Accept-Ranges': 'bytes',

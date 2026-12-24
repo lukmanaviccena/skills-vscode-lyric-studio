@@ -6,8 +6,7 @@
 //   node extract_audio_beats.mjs --input song.mp3 --start 141.75 --duration 36 --outdir ./assets
 // Outputs:
 //   <outdir>/edit.wav            (48kHz stereo PCM master for FFmpeg muxing)
-//   <outdir>/edit.mp3            (320kbps preview audio for browser studio)
-//   <outdir>/edit_envelopes.json (120Hz rms, bass, onset + measured bpm & beatPhase)
+//   <outdir>/edit_envelopes.json (120Hz kick, vocal + measured bpm & beatPhase)
 // ============================================================================
 
 import fs from 'node:fs/promises';
@@ -28,7 +27,7 @@ function parseArgs(argv) {
 
 const args = parseArgs(process.argv.slice(2));
 if (!args.input) {
-  console.error('Usage: node extract_audio_beats.mjs --input <song.mp3|wav> [--start 0] [--duration 36] [--fade-in 0.14] [--fade-out 1.6] [--fps 120] [--outdir ./assets]');
+  console.error('Usage: node extract_audio_beats.mjs --input <song.mp3|wav> [--start 0] [--duration 36] [--fade-in 0.14] [--fade-out 1.6] [--outdir ./assets]');
   process.exit(1);
 }
 
@@ -37,14 +36,20 @@ const startSec = Number(args.start || 0);
 const durationSec = Number(args.duration || 36);
 const fadeIn = Number(args['fade-in'] || 0.14);
 const fadeOut = Number(args['fade-out'] || 1.6);
-const fps = Number(args.fps || 120);
+const fps = 120; // Sampel envelope per detik, bukan FPS ekspor.
 const outDir = path.resolve(args.outdir || './assets');
 
 await fs.mkdir(outDir, { recursive: true });
 const wavPath = path.join(outDir, 'edit.wav');
-const mp3Path = path.join(outDir, 'edit.mp3');
+if (![startSec, durationSec, fadeIn, fadeOut].every(v => Number.isFinite(v) && v >= 0) || durationSec <= 0 || fadeIn + fadeOut > durationSec) {
+  throw new Error('Periksa waktu mulai, durasi dan panjang fade');
+}
 const envPath = path.join(outDir, 'edit_envelopes.json');
 
+for (const file of [wavPath, envPath]) {
+  const stat = await fs.lstat(file).catch(err => { if (err.code !== 'ENOENT') throw err; });
+  if (stat) throw Error('Output sudah ada: ' + file);
+}
 const fadeOutStart = Math.max(0, durationSec - fadeOut);
 const af = [
   fadeIn > 0 ? `afade=t=in:st=0:d=${fadeIn.toFixed(3)}` : null,
@@ -59,21 +64,11 @@ function runFF(ffArgs) {
   }
 }
 
-// 1. Slice clean 48kHz stereo WAV & 320kbps MP3
 runFF([
-  '-y', '-hide_banner', '-loglevel', 'warning',
-  '-ss', String(startSec), '-t', String(durationSec),
-  '-i', inputPath,
+  '-nostdin', '-n', '-hide_banner', '-loglevel', 'warning',
+  '-ss', String(startSec), '-t', String(durationSec), '-i', inputPath, '-vn',
   ...(af ? ['-af', af] : []),
-  '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le',
-  wavPath,
-]);
-
-runFF([
-  '-y', '-hide_banner', '-loglevel', 'warning',
-  '-i', wavPath,
-  '-c:a', 'libmp3lame', '-b:a', '320k', '-ar', '48000', '-ac', '2',
-  mp3Path,
+  '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', wavPath,
 ]);
 
 // 2. Decode mono 12kHz PCM (fullband + 150Hz lowpass bass) into memory to compute 120Hz envelopes
@@ -90,12 +85,12 @@ function decodeMonoF32(filterStr) {
 }
 
 const full = decodeMonoF32(null);
+if (full.samples.length < (durationSec - 0.02) * full.sr) throw new Error('Potongan melebihi panjang audio. Periksa edit.wav sebelum mengulang.');
 const low = decodeMonoF32('lowpass=f=150');
 const vox = decodeMonoF32('highpass=f=300,lowpass=f=3400');
 
 const totalFrames = Math.round(durationSec * fps);
 const hop = full.sr / fps;
-const rmsRaw = new Float32Array(totalFrames);
 const bassRaw = new Float32Array(totalFrames);
 const vocalRaw = new Float32Array(totalFrames);
 const onsetRaw = new Float32Array(totalFrames);
@@ -127,7 +122,6 @@ for (let f = 0; f < totalFrames; f++) {
   const o = Math.max(0, r - prevRms);
   prevRms = r * 0.72 + prevRms * 0.28;
 
-  rmsRaw[f] = r;
   bassRaw[f] = b;
   vocalRaw[f] = v;
   onsetRaw[f] = o;
@@ -137,7 +131,7 @@ for (let f = 0; f < totalFrames; f++) {
   if (o > maxOnset) maxOnset = o;
 }
 
-const rms = Array.from(rmsRaw, (v) => Number((v / maxRms).toFixed(4)));
+if (maxRms <= 1e-6) throw new Error('Potongan audio senyap. Periksa waktu mulai dan sumber sebelum melanjutkan.');
 const bass = Array.from(bassRaw, (v) => Number((v / maxBass).toFixed(4)));
 const vocal = Array.from(vocalRaw, (v) => Number((v / maxVocal).toFixed(4)));
 const onset = Array.from(onsetRaw, (v) => Number((v / maxOnset).toFixed(4)));
@@ -184,12 +178,8 @@ const payload = {
   beatPhase,
   kick_120hz,
   vocal_120hz,
-  rms_120hz: rms,
-  rms,
-  bass,
-  onset,
 };
 
-await fs.writeFile(envPath, JSON.stringify(payload));
+await fs.writeFile(envPath, JSON.stringify(payload), {flag: 'wx'});
 console.log('=== AUDIO EXTRACTION COMPLETE ===');
-console.log({ wavPath, mp3Path, envPath, durationSec, fps, totalFrames, bpm, beatPhase });
+console.log({ wavPath, envPath, durationSec, envelopeHz: fps, samples: totalFrames, bpm, beatPhase });

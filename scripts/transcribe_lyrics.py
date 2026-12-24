@@ -9,8 +9,6 @@ import json
 import os
 from pathlib import Path
 
-from faster_whisper import WhisperModel
-
 parser = argparse.ArgumentParser(description="Word-level lyric alignment via faster-whisper")
 parser.add_argument("audio", help="Path to edit.wav")
 project = Path(os.environ.get("P", str(Path.home() / "workspace/production-video")))
@@ -22,7 +20,11 @@ parser.add_argument("--lang", default=None, help="Kode bahasa ISO opsional (mis.
 parser.add_argument("--json", dest="json_out", default="", help="Simpan word_timings.json")
 args = parser.parse_args()
 
-assert Path(args.audio).is_file(), f"audio tidak ada: {args.audio}"
+if args.json_out and Path(args.json_out).exists():
+    parser.error('Timestamp sudah ada, gunakan nama baru')
+if not Path(args.audio).is_file():
+    parser.error(f'audio tidak ada: {args.audio}')
+from faster_whisper import WhisperModel
 m = WhisperModel(args.model, device="cpu", compute_type="int8", cpu_threads=1, num_workers=1, local_files_only=True)
 opts = dict(word_timestamps=True, vad_filter=False, beam_size=1)
 if args.prompt.strip():
@@ -37,7 +39,7 @@ all_words = []
 for s in segs:
     print(f"[{s.start:6.2f}-{s.end:6.2f}] {s.text}")
     parts = []
-    for idx, w in enumerate(s.words):
+    for idx, w in enumerate(s.words or []):
         word = w.word.strip()
         t0, t1 = float(w.start), float(w.end)
         # Clamp Whisper's well-known silence smear on 1-3 char segment-opening words (e.g. "I@3.02-3.90")
@@ -50,9 +52,10 @@ for s in segs:
         all_words.append({"word": word, "t0": round(t0, 2), "t1": round(t1, 2), "clamped": clamped})
     print("   ", " ".join(parts))
 
-assert all_words, "tidak ada kata terdeteksi"
+if not all_words:
+    parser.error('Tidak ada kata terdeteksi')
 if args.json_out:
     Path(args.json_out).parent.mkdir(parents=True, exist_ok=True)
-    with open(args.json_out, "w", encoding="utf-8") as f:
+    with open(args.json_out, "x", encoding="utf-8") as f:
         json.dump({"language": info.language, "words": all_words}, f, indent=2, ensure_ascii=False)
     print(f"Saved {len(all_words)} word timings -> {args.json_out}")

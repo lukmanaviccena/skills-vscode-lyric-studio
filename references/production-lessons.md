@@ -7,19 +7,14 @@ Each one fixed a real revision request. Follow them so the first render is alrea
 
 ## 1. Intake (what the buyer sends)
 
-- **Song** arrives as `.mp3`, `.mp4` (TikTok download) or a TikTok link. Extract audio with
-  `ffmpeg -i <in> -ac 2 -ar 48000 assets/source.wav`.
-- Default = the **whole clip** the buyer sent (25–65s). Only slice a climax if asked.
-- Always add a short fade on the last 0.3–0.5s (`afade=t=out`) so the end never clicks; save
-  `assets/edit.wav` + `assets/edit.mp3`.
+- Use only local audio supplied or authorized by the user. Use the selected clip, or the full supplied excerpt if no cut was requested. Apply fades once in the extraction step. Preview and export share `assets/edit.wav`.
 - **Custom mood / look**: If the buyer requests a different mood (e.g., calm One Dark Pro vs. warm high-contrast TikTok-Pro), tune `PALETTE`, `darkFx`, `camBold`, and `statusBarBg` directly inside `choreography.js`.
 - Make **one folder per song** (copy `templates/*` into it). Per-song engine tweaks must never
   change other songs' folders.
 
 ## 2. Lyrics & timing
 
-- Word timestamps: `"$P/python-venv/bin/python" scripts/transcribe_lyrics.py assets/edit.wav --prompt "$(cat assets/lyrics.txt)" --json assets/word_timings.json`.
-- Envelopes/BPM: `node scripts/extract_audio_beats.mjs --input assets/source.mp3 --start <sec> --duration <sec> --outdir assets`. Set `META.totalFrames` = `round(duration*120)`.
+- Follow SKILL.md steps 2–4 for audio extraction, timestamps and choreography. Use 120 Hz for envelopes only. Video frames = round(duration × fps), at most 30 fps.
 - **Whisper mishears Indonesian lyrics** (real cases: "berpagi"→"berbagi", "jalan"→"dalam",
   "perih"→"pilu"). After writing the code lines, list every corrected / uncertain word in your
   reply and ask the buyer to confirm. Wrong words are the #1 revision.
@@ -79,21 +74,14 @@ Each one fixed a real revision request. Follow them so the first render is alrea
 
 ## 8. QA & render routine
 
-1. Snapshot 10–12 times (`?capture=1`, `window.__seek(t)`, `canvas.toDataURL`) covering hero
-   words, autocomplete, live replace, wide shots, last line, outro. Tile them into one contact
-   sheet with `ffmpeg -i seq_%02d.png -vf "scale=270:480,tile=6x2"` and inspect it.
-2. Render master: `STUDIO_URL=http://127.0.0.1:4174/?capture=1 AUDIO_WAV=assets/edit.wav
-   OUTPUT_MP4=exports/<slug>_fhd.mp4 FPS=60 node scripts/render.mjs`. Kecepatan pada VM tanpa GPU
-   sekitar 1 frame/detik; 120 fps hanya dengan MemAvailable >= 2 GiB. Jalankan di background.
-3. `node tiktok_prep.mjs <master> <slug>_vscode_TIKTOK_HD_60FPS.mp4`, check the verified JSON
-   (1080x1920, 60/1, fastStartOk, duration), grab 1–2 frames from the final file.
+1. Follow SKILL.md steps 5–7 for lint, stills, rendering and verification. Inspect the hero words, autocomplete, live replacement, wide shots and outro. Measure a two-second render first.
 - Give each song folder its own server port; if `EADDRINUSE`, pick another port and update
   `STUDIO_URL` and the `PORT` value for `server.mjs`.
 
 ## 9. Client revision loop
 
 - Revisions are small and literal (one word, "a little farther", "full color", "remove my
-  watermark"). Change exactly that, re-snapshot the affected moments, re-render both files,
+  watermark"). Change exactly that, re-snapshot the affected moments, render a new MP4,
   and report what changed plus what is still unverified.
 - Expose the knob you changed (`darkFx`, `camBold`, `CAM_PULL`, `author`) in your reply so the
   buyer can tweak it next time without you.

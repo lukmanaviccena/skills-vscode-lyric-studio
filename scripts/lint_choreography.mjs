@@ -38,6 +38,9 @@ const warnings = [];
 // 1. Duration & basic META checks
 if (!META) errors.push('Missing META export.');
 const dur = Number(META?.duration || 0);
+if (!Number.isFinite(dur) || dur <= 0) errors.push('META.duration tidak valid');
+if (!Number.isInteger(META?.fps) || META.fps < 1 || META.fps > 30) errors.push('META.fps harus 1–30');
+if (lyricsFlagIdx >= 0 && (!lyricsPath || !fs.existsSync(lyricsPath))) errors.push('File --lyrics tidak ditemukan');
 if (dur > 45) warnings.push(`Duration is ${dur}s (> 45s). Default TikTok sweet spot is 30-40s.`);
 if (!META?.caretFlare) warnings.push('META.caretFlare is not true (misses warm gold caret glow).');
 

@@ -20,11 +20,11 @@ export const META = {
   author: 'SONG TITLE',        // Song title in CAPS (never a seller watermark)
   brandTab: 'artist.ts',       // Secondary open tab filename
   fnName: 'iconicLyricPhrase', // Function name shown in Breadcrumbs
-  width: 1080,
-  height: 1920,
-  fps: 120,
+  width: 720,
+  height: 1280,
+  fps: 24,
   duration: 36.0,              // Default sweet spot: 32-40s (or user-requested duration)
-  totalFrames: 4320,           // Math.round(duration * 120)
+  get totalFrames() { return Math.round(this.duration * this.fps); },
   bpm: 96.0,                   // Measured by scripts/extract_audio_beats.mjs
   beatPhase: 0.25,             // Measured by scripts/extract_audio_beats.mjs
   gitBumpAt: 26.45,            // Timestamp when liveReplace commits

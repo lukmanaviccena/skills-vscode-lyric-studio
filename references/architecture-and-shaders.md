@@ -47,10 +47,10 @@ Never render fake inline GitLens attribution text (`Author, 2 mins ago`) at the 
 ## 4. Optical & Cinema Post-Processing Stack
 
 1. **Analytic Anti-Moiré RGB Subpixel Lattice**: Computed in monitor surface-space with derivative-based mip fade (`fwidth`) so macro close-ups reveal real OLED R-G-B subpixel stripes while wide shots stay 100% moiré-free.
-2. **32-Tap f/1.4 Bokeh Depth-of-Field**: Separable/golden-angle disc DOF focused tightly on the active typing caret's 3D world position, plus smooth optical **rack-focus pull windows** across major act transitions.
+2. **8-Tap f/1.4 Bokeh Depth-of-Field**: Separable/golden-angle disc DOF focused tightly on the active typing caret's 3D world position, plus smooth optical **rack-focus pull windows** across major act transitions.
 3. **Tiffen Black Pro-Mist 1/4 Delicate Diffusion**: Soft, restrained halation veil around bright syntax highlights without washing out `#000000` blacks.
 4. **Kodak Vision3 Crimson Halation**: Subtle warm red-orange film scatter around high-luminance highlights.
-5. **9-Tap Velocity-Coupled Shutter Motion Blur + Subtle Beat Micro-Blur**: Driven analytically by exact camera velocity during `whip` and `snapOut` transitions; snaps tack-sharp during macro reading holds.
+5. **3-Tap Velocity-Coupled Shutter Motion Blur + Subtle Beat Micro-Blur**: Driven analytically by exact camera velocity during `whip` and `snapOut` transitions; snaps tack-sharp during macro reading holds.
 6. **Balanced Sleek Caret**: Solid flat vertical bar (`#ffffff` / line `cursorColor`) with restrained phosphor pulse — never an oversized glowing neon block.
 7. **35mm Fine Monochrome Film Grain**: Masked strictly to lit pixels (`luma > 0.02`) so empty OLED space remains dead `#000000`.
 

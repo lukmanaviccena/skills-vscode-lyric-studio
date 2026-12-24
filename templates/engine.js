@@ -1,16 +1,19 @@
 // ============================================================================
-// PRO-EDITOR 120FPS 3D CURVED OLED MONITOR VISUAL STUDIO CODE ENGINE (v10 · parameterized: blur / monitor / dark grade / bold camera / editor scroll)
+
 // - Upgraded After Effects Graph-Editor Camera Curves (whip / snapOut / zolly / float)
 //   with Velocity-Adaptive Steadicam Damping & Dynamic Vertigo Dolly-Zoom FOV
 // - ZERO Gradients (100% solid flat OLED VS Code colors, dominant #000000 black)
 // - White-Label Parameterized VS Code IDE + Native Brand Chrome (Zero Inline Clutter)
 // - 1800R Curved OLED Monitor Mesh + Analytic Anti-Moire RGB Subpixel Lattice
-// - Tiffen Black Pro-Mist 1/4 Delicate Thin Diffusion + 32-Tap f/1.4 Bokeh DOF +
-//   9-Tap Shutter & Beat Zoom Micro-Blur + Sleek Balanced Caret + Kodak Vision3 Halation
+
+
 // ============================================================================
 
-import * as CHOREO from './choreography.js';
+import * as CHOREO from './src/choreography.js';
 const { META, PALETTE, LINES, CAMERA_SHOTS } = CHOREO;
+// Simulasi pegas mengikuti envelope audio, bukan jumlah frame yang diekspor.
+const SIM_HZ = 120;
+if (!Number.isInteger(META.fps) || META.fps < 1 || META.fps > 30) throw new Error('META.fps harus 1–30');
 const BRAND = META.author || 'STUDIO';
 const BRAND_TAB = META.brandTab || (BRAND.toLowerCase().replace(/[^a-z0-9]/g, '') || 'studio') + '.ts';
 const FILE_TITLE = META.title || 'main.ts';
@@ -303,7 +306,7 @@ vec3 evalMonitorSubpixels(vec2 monitorXY) {
   vec2 fw = fwidth(cell);
   float freq = max(fw.x, fw.y);
 
-  // Smooth analytic Nyquist fade-out as camera pulls back -> 100% ZERO moire shimmer at 120fps!
+
   float detailVis = (1.0 - smoothstep(0.18, 0.52, freq)) * uSubpixelMix;
   if (detailVis <= 0.005) return vec3(1.0);
 
@@ -414,7 +417,7 @@ void main() {
 }
 `;
 
-// 24-Tap Golden-Angle f/1.4 Macro Optical Bokeh Depth-of-Field + Vintage Lens Edge Softening ("blur tipis-tipis")
+
 const DOF_FS = `#version 300 es
 precision highp float;
 in vec2 vUV;
@@ -441,9 +444,9 @@ void main() {
   vec3 acc = center.rgb * 1.15;
   float wSum = 1.15;
   const float GOLDEN = 2.39996323;
-  for (int i = 1; i <= 32; i++) {
+  for (int i = 1; i <= 8; i++) {
     float fi = float(i);
-    float r = sqrt(fi / 32.0) * radius;
+    float r = sqrt(fi / 8.0) * radius;
     float theta = fi * GOLDEN;
     vec2 offset = vec2(cos(theta), sin(theta)) * r * uTexel;
     vec3 sCol = texture(uScene, vUV + offset).rgb;
@@ -492,7 +495,7 @@ void main() {
 // Final Pure-Black Zero-Gradient Pro-Editor Cinema Compositor (v7):
 // - Zeiss Macro Lens Micro-Curvature + Lateral Edge CA + Beat-Synced Impact RGB Split
 // - Coding-Error Motivated Dual-Scale Micro-Glitch Slices + RGB Scan Jitter
-// - 9-Tap Directional 200-deg Shutter Motion Blur + Radial Beat-Impact Zoom Micro-Blur
+
 // - Tiffen Black Pro-Mist 1/4 Delicate Thin Optical Diffusion ("blur tipis-tipis")
 // - Balanced 3-Octave Optical Halation + Toned-Down Sleek Anamorphic Caret Streak
 // - Whisper-Subtle Inverted Cinema-Lens Coating Ghost + Kodak Vision3 Red Film Halation
@@ -565,21 +568,21 @@ void main() {
   float caAmt = 0.0014 + uImpactPulse * 0.0042 + uKick * 0.0005;
   vec2 caVec = centered * (r2 * caAmt * 1.9) + vec2(uImpactPulse * 0.0022 + abs(glitchShift) * 0.50, glitchY);
 
-  // Combined 9-Tap Directional 180-deg Shutter Motion Blur + Subtle Radial Impact Blur
+
   vec2 blurVec = uMotionVec * 0.85 + centered * (uImpactPulse * 0.0065);
   float speed = length(blurVec);
   vec3 hdr;
   if (speed > 0.00075) {
     vec2 mv = blurVec * min(1.0, ${glf(0.028 * BLUR)} / max(speed, 0.0001));
     vec3 acc = vec3(0.0);
-    for (int i = -4; i <= 4; i++) {
-      float f = float(i) / 4.0;
+    for (int i = -1; i <= 1; i++) {
+      float f = float(i);
       vec2 suv = clamp(uv + mv * f, 0.001, 0.999);
       acc.r += texture(uDof, clamp(suv + caVec, 0.001, 0.999)).r;
       acc.g += texture(uDof, suv).g;
       acc.b += texture(uDof, clamp(suv - caVec, 0.001, 0.999)).b;
     }
-    hdr = acc / 9.0;
+    hdr = acc / 3.0;
   } else {
     hdr = vec3(
       texture(uDof, clamp(uv + caVec, 0.001, 0.999)).r,
@@ -588,8 +591,8 @@ void main() {
     );
   }
 
-  // 4K Razor-Sharp Optical Unsharp Mask (blade-sharp focused letters, zero muddy blur!)
-  vec2 px1 = vec2(1.0 / 1080.0, 1.0 / 1920.0);
+
+  vec2 px1 = 1.0 / vec2(textureSize(uDof, 0));
   vec3 nAvg = (
     texture(uDof, clamp(uv + vec2( px1.x, 0.0), 0.001, 0.999)).rgb +
     texture(uDof, clamp(uv + vec2(-px1.x, 0.0), 0.001, 0.999)).rgb +
@@ -719,36 +722,18 @@ function buildSubdividedQuad(segX = 32, segY = 4) {
 }
 
 export async function createTypographyEngine(canvas) {
-  try {
-    const fontFace = new FontFace('CascadiaCodeLocal', 'url(./assets/CascadiaCode.ttf)', {
-      weight: '500',
-      style: 'normal',
-    });
-    await fontFace.load();
-    document.fonts.add(fontFace);
-  } catch {
-    // Graceful fallback to system Cascadia Code / JetBrains Mono / Consolas
-  }
+  const fontFace = new FontFace('CascadiaCodeLocal', 'url(./assets/CascadiaCode.ttf)', { weight: '500' });
+  document.fonts.add(await fontFace.load());
   await document.fonts.ready;
 
-  let rawEnv = null;
-  try {
-    const envResp = await fetch('./assets/edit_envelopes.json');
-    if (envResp.ok) rawEnv = await envResp.json();
-  } catch { /* synthesize clean beat fallback below */ }
-
-  const totalEnvFrames = Math.max(120, Math.round((META.duration || 36) * (META.fps || 120)));
-  const beatDur = 60 / (META.bpm || 120);
-  const beatPhase = META.beatPhase || 0;
-  const fallbackKick = Array.from({ length: totalEnvFrames }, (_, f) => {
-    const t = f / (META.fps || 120);
-    const bp = (((t - beatPhase) / beatDur) % 1 + 1) % 1;
-    return Number(Math.exp(-bp * 6.5).toFixed(4));
-  });
-  const envelopes = {
-    kick_120hz: rawEnv?.kick_120hz || rawEnv?.bass || fallbackKick,
-    vocal_120hz: rawEnv?.vocal_120hz || rawEnv?.rms || fallbackKick.map((v) => v * 0.65),
-  };
+  const response = await fetch('./assets/edit_envelopes.json');
+  if (!response.ok) throw new Error('edit_envelopes.json tidak tersedia');
+  const envelopes = await response.json();
+  const totalEnvFrames = Math.round(META.duration * SIM_HZ);
+  if (envelopes.fps !== SIM_HZ || !['kick_120hz', 'vocal_120hz'].every(key =>
+    Array.isArray(envelopes[key]) && envelopes[key].length === totalEnvFrames && envelopes[key].every(Number.isFinite))) {
+    throw new Error('Envelope audio tidak sesuai META.duration atau 120 Hz');
+  }
 
   const measureCanvas = document.createElement('canvas');
   const mCtx = measureCanvas.getContext('2d');
@@ -864,9 +849,9 @@ export async function createTypographyEngine(canvas) {
     };
   });
 
-  // 3. Pre-bake 4,860 frames of 120Hz Cascaded C3 Steadicam Camera, Caret & Per-Line Z-Elevation
-  const N = META.totalFrames + 60;
-  const dt = 1 / META.fps;
+
+  const N = totalEnvFrames + 2;
+  const dt = 1 / SIM_HZ;
 
   const simEye = new Float32Array(N * 3);
   const simTarget = new Float32Array(N * 3);
@@ -1173,16 +1158,18 @@ export async function createTypographyEngine(canvas) {
   const SHELL_W = 2560, SHELL_H = 3072;
   const BEZEL = 48; // 12 world-unit crisp solid matte black hardware OLED monitor frame!
   const shellCanvas = document.createElement('canvas');
-  shellCanvas.width = SHELL_W; shellCanvas.height = SHELL_H;
+  shellCanvas.width = SHELL_W / 2; shellCanvas.height = SHELL_H / 2;
   const shellCtx = shellCanvas.getContext('2d');
-  const shellTex = create2DTexture(SHELL_W, SHELL_H, true);
+  shellCtx.scale(0.5, 0.5);
+  const shellTex = create2DTexture(shellCanvas.width, shellCanvas.height, true);
 
   const wyToShell = (wy) => (IDE_TOP - wy) * (SHELL_H / IDE_H);
 
   const shellBaseCanvas = document.createElement('canvas');
-  shellBaseCanvas.width = SHELL_W; shellBaseCanvas.height = SHELL_H;
+  shellBaseCanvas.width = shellCanvas.width; shellBaseCanvas.height = shellCanvas.height;
   {
     const c = shellBaseCanvas.getContext('2d');
+    c.scale(0.5, 0.5);
     const winX = BEZEL, winY = BEZEL;
     const winW = SHELL_W - BEZEL * 2, winH = SHELL_H - BEZEL * 2;
     const actBarW = 124;
@@ -1390,7 +1377,7 @@ export async function createTypographyEngine(canvas) {
 
     const c = shellCtx;
     c.clearRect(0, 0, SHELL_W, SHELL_H);
-    c.drawImage(shellBaseCanvas, 0, 0);
+    c.drawImage(shellBaseCanvas, 0, 0, SHELL_W, SHELL_H);
 
     const winX = BEZEL, winY = BEZEL;
     const winW = SHELL_W - BEZEL * 2, winH = SHELL_H - BEZEL * 2;
@@ -2009,13 +1996,13 @@ export async function createTypographyEngine(canvas) {
     }
   }
 
-  // ── Pure Deterministic 120fps Frame Renderer ──
+
   function renderAtTime(rawT) {
     const t = clamp(rawT, 0, META.duration);
     const w = canvas.width, h = canvas.height;
     ensureFramebuffers(w, h);
 
-    const exactFrame = t * META.fps;
+    const exactFrame = t * SIM_HZ;
     const f0 = Math.min(N - 2, Math.max(0, Math.floor(exactFrame)));
     const f1 = f0 + 1;
     const frac = exactFrame - f0;
@@ -2182,7 +2169,7 @@ export async function createTypographyEngine(canvas) {
       gl.drawArrays(gl.TRIANGLES, 0, quadVertCount);
     }
 
-    // 1E. Sleek Refined Caret with Balanced Toned-Down Glow + Smooth 120fps Trail (`Z = curZ + 1.2`)
+
     gl.bindTexture(gl.TEXTURE_2D, cursorTex);
     gl.uniform1f(U(progQuad, 'uBaseBlur'), 0.0);
     gl.uniform1f(U(progQuad, 'uSubpixelMix'), 0.85);
@@ -2238,7 +2225,7 @@ export async function createTypographyEngine(canvas) {
     gl.disable(gl.BLEND);
     gl.bindVertexArray(emptyVAO);
 
-    // ──────────── PASS 2: 24-TAP f/1.4 OPTICAL BOKEH DOF (WITH RACK-FOCUS PULLS) ────────────
+
     gl.bindFramebuffer(gl.FRAMEBUFFER, dofFBO);
     gl.viewport(0, 0, w, h);
     gl.useProgram(progDof);
@@ -2266,9 +2253,9 @@ export async function createTypographyEngine(canvas) {
     gl.uniform1f(U(progBloomExtract, 'uThreshHigh'), 1.32);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    blurPingPong(glowTightA.tex, glowTightA, glowTightB, 2, 1.0, 1.0);
-    blurPingPong(glowTightA.tex, glowMidA, glowMidB, 2, 1.5, 1.5);
-    blurPingPong(glowMidA.tex, glowWideA, glowWideB, 3, 2.2, 2.2);
+    blurPingPong(glowTightA.tex, glowTightA, glowTightB, 1, 1.4, 1.4);
+    blurPingPong(glowTightA.tex, glowMidA, glowMidB, 1, 2.1, 2.1);
+    blurPingPong(glowMidA.tex, glowWideA, glowWideB, 1, 3.8, 3.8);
 
     // ──────────── PASS 4: PROGRESSIVE SILKY HORIZONTAL ANAMORPHIC CARET FLARE (TONED DOWN) ────────────
     gl.bindFramebuffer(gl.FRAMEBUFFER, anamA.fbo);
@@ -2281,10 +2268,7 @@ export async function createTypographyEngine(canvas) {
     gl.uniform1f(U(progBloomExtract, 'uThreshHigh'), 1.85);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    blurPingPong(anamA.tex, anamA, anamB, 1, 1.3, 0.20);
-    blurPingPong(anamA.tex, anamA, anamB, 1, 2.4, 0.20);
-    blurPingPong(anamA.tex, anamA, anamB, 1, 3.9, 0.20);
-    blurPingPong(anamA.tex, anamA, anamB, 1, 5.8, 0.20);
+    blurPingPong(anamA.tex, anamA, anamB, 1, 7.5, 0.4);
 
     // ──────────── PASS 5: FINAL PURE-BLACK PRO-EDITOR COMPOSITE (v7) ────────────
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
