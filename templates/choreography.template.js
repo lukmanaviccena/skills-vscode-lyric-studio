@@ -93,7 +93,7 @@ export const TERMINAL_LOGS = [
   { t0: 5.75,  t1: 6.20,  prefix: 'warn  ', pCol: '#fbbf24', text: 'ln 3: ts(6133): heart never learned', col: '#cbd5e1' },
   { t0: 14.25, t1: 14.75, prefix: 'error ', pCol: '#ff4d6d', text: 'ln 6: memory is undefined', col: '#fca5a5' },
   { t0: 32.75, t1: 33.62, prefix: '~/song → ', pCol: '#2dd4bf', text: `bun run ${META.title}`, col: '#ffffff' },
-  { t0: 33.88, t1: 34.30, prefix: '✓ ', pCol: '#34d399', text: 'done — 0 errors', col: '#34d399' },
+  { t0: 33.88, t1: 34.12, prefix: '✓ ', pCol: '#34d399', text: 'done — 0 errors', col: '#34d399' },
 ];
 
 export const IMPACT_TIMES = [
@@ -297,6 +297,7 @@ export const CAMERA_SHOTS = [
   // Act IV: MANDATORY TERMINAL DIVE ENDING (last 3-4 seconds!)
   { t: 32.68, dist: 268, yaw: -0.22, pitch: -0.04, roll: -0.05, fov: 40, trackX: 0.20, panBiasX: -48, panBiasY: -215, curve: 'whip' },
   { t: 33.45, dist: 248, yaw:  0.14, pitch: -0.02, roll:  0.03, fov: 42, trackX: 0.15, panBiasX: -28, panBiasY: -220, curve: 'float' },
-  { t: 34.15, dist: 690, yaw: -0.14, pitch:  0.12, roll: -0.02, fov: 43, trackX: 0.25, panBiasX:  10, panBiasY:  -45, curve: 'snapOut' },
+  { t: 34.64, dist: 248, yaw:  0.14, pitch: -0.02, roll:  0.03, fov: 42, trackX: 0.15, panBiasX: -28, panBiasY: -220, curve: 'float' },
+  { t: 35.35, dist: 690, yaw: -0.14, pitch:  0.12, roll: -0.02, fov: 43, trackX: 0.25, panBiasX:  10, panBiasY:  -45, curve: 'snapOut' },
   { t: 36.00, dist: 790, yaw: -0.22, pitch:  0.16, roll: -0.03, fov: 44, trackX: 0.25, panBiasX:  10, panBiasY:  -35, curve: 'float' },
 ];

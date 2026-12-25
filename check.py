@@ -1,3 +1,7 @@
+import json
+import shutil
+import socket
+import wave
 import os
 import re
 import subprocess
@@ -15,6 +19,11 @@ for script in root.glob('*/*.mjs'):
     subprocess.run(['node', '--check', script], check=True)
 subprocess.run(['node', root / 'scripts/lint_choreography.mjs', root / 'templates/choreography.template.js'], check=True, stdout=subprocess.DEVNULL)
 with tempfile.TemporaryDirectory() as tmp:
+    late = Path(tmp) / 'late.mjs'
+    source = (root / 'templates/choreography.template.js').read_text(encoding='utf8')
+    late.write_text(source.replace('t1: 34.12', 't1: 35.95'), encoding='utf8')
+    lint = subprocess.run(['node', root / 'scripts/lint_choreography.mjs', late], capture_output=True)
+    assert lint.returncode and b'TERMINAL FADE' in lint.stdout + lint.stderr
     old = Path(tmp) / 'edit_envelopes.json'
     old.write_text('lama')
     for cmd, reason in [(['node', 'scripts/extract_audio_beats.mjs', '--input', 'missing.wav', '--outdir', tmp], 'Output sudah ada'),
@@ -23,4 +32,39 @@ with tempfile.TemporaryDirectory() as tmp:
         result = subprocess.run(cmd, cwd=root, env=dict(os.environ, FPS='31'), capture_output=True)
         assert result.returncode and reason.encode() in result.stderr, result.stderr
     assert old.read_text() == 'lama' and not (old.parent / 'edit.wav').exists()
+    if '--render' in sys.argv:
+        project = Path(tmp) / 'project'
+        shutil.copytree(root / 'templates', project)
+        (project / 'src').mkdir()
+        shutil.copyfile(project / 'choreography.template.js', project / 'src/choreography.js')
+        with wave.open(str(project / 'assets/edit.wav'), 'wb') as wav:
+            wav.setparams((2, 2, 48000, 0, 'NONE', ''))
+            wav.writeframes(bytes(48000 * 4 * 7))
+        envelope = [0] * 4320
+        (project / 'assets/edit_envelopes.json').write_text(json.dumps(dict(fps=120, kick_120hz=envelope, vocal_120hz=envelope)))
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            port = str(sock.getsockname()[1])
+        env = dict(os.environ, PORT=port, STUDIO_URL=f'http://127.0.0.1:{port}/?capture=1',
+                   WIDTH='90', HEIGHT='160', DURATION='7', FPS='2', STILL_TIMES='', AUDIO_WAV='assets/edit.wav')
+        server = subprocess.Popen(['node', 'server.mjs'], cwd=project, env=env, stdout=subprocess.PIPE)
+        try:
+            assert b'STUDIO_READY' in server.stdout.readline()
+            def render(name, ok=True):
+                result = subprocess.run(['node', root / 'scripts/render.mjs'], cwd=project,
+                                        env=dict(env, OUTPUT_MP4=name), capture_output=True, timeout=150)
+                assert (result.returncode == 0) == ok, result.stderr
+                return result.stdout + result.stderr
+            assert b'rendered: 14' in render('a.mp4')
+            cache, = (project / 'work').glob('segments-*')
+            for f in cache.glob('f11.mp4*'):
+                f.unlink()
+            assert b'reused: 11' in render('b.mp4')
+            assert (project / 'a.mp4').read_bytes() == (project / 'b.mp4').read_bytes()
+            (cache / 'f0.mp4').write_bytes(b'partial')
+            assert b'checkpoint rusak' in render('c.mp4', False)
+            assert not (project / 'c.mp4').exists()
+        finally:
+            server.terminate()
+            server.wait()
 print('OK: lisensi, font, shell, JS, koreografi, batas FPS dan proteksi output')

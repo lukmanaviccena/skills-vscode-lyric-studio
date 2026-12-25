@@ -32,7 +32,16 @@ if args.prompt.strip():
 if args.lang:
     opts["language"] = args.lang
 
-segs, info = m.transcribe(args.audio, **opts)
+import subprocess
+import numpy as np
+
+pcm = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-i', str(Path(args.audio).resolve()),
+                      '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-f', 's16le', 'pipe:1'],
+                     stdout=subprocess.PIPE, check=True).stdout
+audio = np.frombuffer(pcm, dtype='<i2').astype(np.float32) / 32768.0
+if not audio.size or not audio.any():
+    parser.error('Audio kosong atau senyap')
+segs, info = m.transcribe(audio, **opts)
 print("lang", info.language, info.language_probability)
 
 all_words = []

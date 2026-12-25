@@ -131,7 +131,7 @@ Baca `references/architecture-and-shaders.md` dan `references/camera-choreograph
 
 Variasikan `dist` (212–268), `|yaw|` (0.18–0.46), `pitch` (-0.09…+0.05), `roll` (±0.05–0.11), `panBiasX` (10–26). `IMPACT_TIMES` naik dari verse (`s: 0.95–1.20`) ke chorus (`1.35–1.55`). Selipkan 1–2 flyover lebar (`dist: 540–580`) antarbait, `whip` pada ganti frasa, `zolly` (`fov` sampai 49°) pada kata puncak. Kepadatan: satu shot per 1.2–2.0 detik, tanpa celah > 2.5 detik atau < 0.30 detik.
 
-**D. Terminal Dive penutup (3–4 detik terakhir, tepat setelah baris terakhir)**: `whip` ke `TERMINAL` (`panBiasY: -215`, `dist: 245–268`, `trackX: 0.15–0.20`, `panBiasX: -28…-48`), `TERMINAL_LOGS` mengetik `bun run <title>`, glitch 0.22 detik, error dibersihkan (`clearErrorAt`), cetak `✓ done — 0 errors`, lalu `snapOut` lebar (`dist: 690–790`).
+**D. Terminal Dive penutup (3–4 detik terakhir, tepat setelah baris terakhir)**: `whip` ke `TERMINAL` (`panBiasY: -215`, `dist: 245–268`, `trackX: 0.15–0.20`, `panBiasX: -28…-48`), `TERMINAL_LOGS` mengetik `bun run <title>`, glitch 0.22 detik, error dibersihkan (`clearErrorAt`), cetak `✓ done — 0 errors`, lalu `snapOut` lebar (`dist: 690–790`). Selesaikan teks minimal 1,85 detik sebelum akhir, tahan kamera terminal setidaknya 0,5 detik sebelum fade 1,35 detik terakhir. Jika vokal masih aktif, prioritaskan kata terakhir dan minta persetujuan untuk memperpanjang penutup, jangan memotong lirik atau menggeser timestamp.
 
 `LINES` ≤ 19 baris tanpa scroll, tiap baris ≤ 41 karakter termasuk indentasi, dan timestamp tidak boleh tumpang tindih (`line[i].tEnd <= line[i+1].tStart`).
 
@@ -188,6 +188,13 @@ OUTPUT_MP4="$PWD/exports/$(basename "$PWD").mp4" FPS=24 node "$K/scripts/render.
 
 Untuk 30 fps, sesuaikan `META.fps` dan `FPS=30`. Jangan ubah envelope audio 120 Hz. Sebelum render panjang, ukur waktu dan RAM klip 2 detik dengan `DURATION=2` dan nama keluaran terpisah. Berkas final sudah FastStart. Jangan encode dua kali.
 
+### Sesi dan pemulihan
+
+- Pakai Chrome non-root dengan sandbox. Hanya pada container Linux terisolasi yang mewajibkan root dan setelah meninjau kode serta aset lokal, jalankan satu perintah render dengan awalan `MUSE_VSCODE_TRUSTED_ROOT=1`. Ini menonaktifkan sandbox. Jangan simpan di CORE, profil atau konfigurasi global.
+- Satu proses dan satu browser per project. Pastikan server lokal menyajikan project aktif. Jangan mengubah source atau aset selama render. Simpan log per revisi. Renderer memeriksa RAM sebelum startup, mengulang maksimal tiga kali tiap 30 detik bila kurang, lalu keluar TERTUNDA RAM. Jangan bungkus dengan polling lagi. Saat sesi aktif, periksa ambang stop 100 MiB tiap frame dan batas swap aktif 150 MiB.
+- Setiap sekitar enam detik, renderer memeriksa decode, format dan jumlah frame video tanpa audio, lalu menyimpan segmen dan SHA-256 di work/segments-<hash>/. Bila terputus, jalankan perintah sama dari project yang sama. Hanya pasangan segmen dan checksum valid yang dipakai ulang. Arsipkan pasangan rusak atau tidak lengkap di luar cache sebelum mengulang. Jangan mengimpor segmen workaround lama. Gunakan nama baru bila ekspor sudah ada.
+- Catat waktu tunggu, startup, visual termasuk encoding, verifikasi, mux dan QA. Pisahkan frame baru dan reuse. Periksa dua sisi tiap sambungan, pergantian vokal, popup dan Terminal Dive sebelum fade pada ukuran ponsel. Jika baris terakhir terlalu gelap, geser fade setelah teks terbaca dan periksa ulang. Tandai repetisi, kata lemah dan token gabungan Whisper untuk konfirmasi pengguna. Jangan mengarang timestamp.
+
 Verifikasi wajib:
 
 ```bash
@@ -200,7 +207,7 @@ ffmpeg -hide_banner -nostats -i "exports/$(basename "$PWD").mp4" -filter_complex
 ```
 
 - [ ] 720×1280, 24/1 atau sesuai brief hingga 30 fps. Jumlah frame = pembulatan FPS × durasi. H.264 High, Rec.709, FastStart.
-- [ ] Decode penuh bersih, audio tidak sunyi atau clipping, loudness ± −14 LUFS, true peak ≤ −1.5.
+- [ ] Decode penuh bersih, audio tidak sunyi atau clipping. Ukur LUFS dan true peak. Pertahankan level edit.wav tanpa loudnorm atau perubahan gain tambahan kecuali diminta. Concat menyalin video dan mengodekan AAC sekali.
 
 - [ ] Tidak ada error konsol, tidak ada aset hilang, tidak ada file kerja tercecer.
 

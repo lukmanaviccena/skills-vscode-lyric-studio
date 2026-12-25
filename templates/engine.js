@@ -1585,9 +1585,10 @@ export async function createTypographyEngine(canvas) {
     );
     const activeStateChanged = pl.lastWasActive !== isActiveLine;
     const youStateChanged = pl.youSpans.length > 0 && pl.lastYouHighlight !== youHighlightOn;
-    const hasSelectActive = pl.selectSpans && pl.selectSpans.length > 0;
-    const needsDynamic = isActiveLine || t <= settleCutoff || activeStateChanged || youStateChanged || !!pl.squiggle || hasSelectActive || !!pl.ghostText || !!pl.tooltip;
-    if (!needsDynamic && pl.settledCached) return true;
+    const pendingSelect = pl.selectSpans.some(sp => t <= (sp.t1 >= 9000 ? sp.t0 : sp.t1) + 0.25);
+    const fadingHighlight = pl.youSpans.length && youHighlightOn && t < HL_AT + 0.31;
+    const needsDynamic = isActiveLine || t <= settleCutoff || pendingSelect || fadingHighlight;
+    if (!needsDynamic && !activeStateChanged && !youStateChanged && pl.settledCached) return true;
     pl.lastWasActive = isActiveLine;
     pl.lastYouHighlight = youHighlightOn;
 

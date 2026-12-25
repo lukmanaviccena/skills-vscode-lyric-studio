@@ -411,6 +411,12 @@ for (let i = 0; i < CAMERA_SHOTS.length; i++) {
   }
 }
 
+const lastLog = Math.max(0, ...TERMINAL_LOGS.map(row => row.t1));
+if (!TERMINAL_LOGS.length || !Number.isFinite(lastLog) || lastLog > dur - 1.35) {
+  errors.push('TERMINAL FADE: selesaikan teks sebelum fade 1,35 detik terakhir.');
+} else if (!CAMERA_SHOTS.some(s => s.panBiasY <= -180 && s.dist >= 240 && s.dist <= 270 && s.t >= lastLog + 0.5 && s.t <= dur - 1.35)) {
+  warnings.push('TERMINAL HOLD: pertahankan kamera terminal 0,5 detik setelah teks lengkap sebelum fade.');
+}
 if (!hasTerminalDive) {
   errors.push(`MISSING TERMINAL DIVE: No camera shot in final 6s dives into Terminal panel (need panBiasY <= -180, dist 240-270 while TERMINAL_LOGS runs 'bun run').`);
 }
