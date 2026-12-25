@@ -123,7 +123,7 @@ async function render() {
   await fs.mkdir(cache, { recursive: true });
   const list = [];
   console.log({ startupSeconds: seconds(started), cache });
-  let reused = 0;
+  let reused = 0, visualEncodeSeconds = 0, verifySeconds = 0;
   const run = args => {
     const result = spawnSync('ffmpeg', ['-nostdin', '-n', '-v', 'error', '-xerror', ...args], {encoding:'utf8', windowsHide:true});
     assert.equal(result.status, 0, result.stderr || 'FFmpeg gagal');
@@ -143,7 +143,7 @@ async function render() {
       continue;
     }
     const tick = performance.now();
-    await encode(start, end, tmp);
+    const timing = await encode(start, end, tmp);
     const verify = performance.now();
     validate(tmp, end-start, false);
     const checksum = hash(readFileSync(tmp));
@@ -151,7 +151,10 @@ async function render() {
     assert.equal(hash(readFileSync(part)), checksum, 'Salinan checkpoint rusak');
     await fs.writeFile(part + '.sha256', checksum, { flag: 'wx' });
     await fs.unlink(tmp);
-    console.log({start, end, visualEncodeSeconds:(verify-tick)/1000, verifySeconds:seconds(verify)});
+    const visual = (verify-tick)/1000, checked = seconds(verify);
+    visualEncodeSeconds += visual;
+    verifySeconds += checked;
+    console.log({start, end, visualEncodeSeconds:visual, verifySeconds:checked, ...timing});
   }
   await browser.close();
   const mux = performance.now();
@@ -163,7 +166,10 @@ async function render() {
   } finally { await fs.unlink(manifest); }
   validate(candidate, TOTAL_FRAMES, true);
   await fs.link(candidate, OUTPUT_MP4);
-  console.log({output:OUTPUT_MP4, reused, rendered:TOTAL_FRAMES-reused, muxAndQaSeconds:seconds(mux), totalSeconds:seconds(started)});
+  const rendered = TOTAL_FRAMES - reused, totalSeconds = seconds(started);
+  console.log({output:OUTPUT_MP4, reused, rendered, visualEncodeSeconds, verifySeconds,
+    muxAndQaSeconds:seconds(mux), totalSeconds, renderFPS:rendered ? rendered / totalSeconds : null,
+    visualFPS:rendered ? rendered / visualEncodeSeconds : null});
 
   async function encode(start, end, target) {
     encoderExit = null;
@@ -188,29 +194,41 @@ async function render() {
     });
 
     const tStart = performance.now();
+    let seekMs = 0, captureMs = 0, evaluateMs = 0, pipeMs = 0;
     const reportEvery = Math.max(1, Math.floor((end-start) / 10));
 
     for (let frame = start; frame < end; frame++) {
       if (encoderExit !== null) throw new Error('FFmpeg exited early: ' + ffErr);
       const time = frame / FPS;
-      const b64 = await page.evaluate((t) => {
+      const before = performance.now();
+      const sample = await page.evaluate((t) => {
+        const start = performance.now();
         const diag = window.__seek(t);
         if (!diag?.finite) throw new Error('Non-finite camera/scene at t=' + t);
-        return document.getElementById('stage').toDataURL('image/png').split(',')[1];
+        const drawn = performance.now();
+        const png = document.getElementById('stage').toDataURL('image/png').split(',')[1];
+        return {png, seek:drawn-start, capture:performance.now()-drawn};
       }, time);
+      const received = performance.now();
+      evaluateMs += received - before;
+      seekMs += sample.seek;
+      captureMs += sample.capture;
       if (errors.length) throw new Error('Browser error: ' + errors[0]);
 
-      const buf = Buffer.from(b64, 'base64');
+      const buf = Buffer.from(sample.png, 'base64');
       if (!encoder.stdin.write(buf)) await Promise.race([once(encoder.stdin, 'drain'), encoderDone]);
+      pipeMs += performance.now() - received;
       if ((frame + 1) % reportEvery === 0 || frame === end - 1) {
         const elapsed = (performance.now() - tStart) / 1000;
-        console.log(`Rendered ${frame + 1}/${TOTAL_FRAMES} (${(((frame + 1) / TOTAL_FRAMES) * 100).toFixed(1)}%) | ${elapsed.toFixed(1)}s | ${((frame + 1 - start) / elapsed).toFixed(1)} render-fps`);
+        console.log(`Rendered ${frame + 1}/${TOTAL_FRAMES} (${(((frame + 1) / TOTAL_FRAMES) * 100).toFixed(1)}%) | ${elapsed.toFixed(1)}s | ${((frame + 1 - start) / elapsed).toFixed(3)} segment-fps`);
       }
-  }
+    }
 
+    const closing = performance.now();
     encoder.stdin.end();
     const res = await encoderDone;
     if (res.code !== 0) throw new Error('FFmpeg failed: ' + (res.err || ffErr));
+    return {evaluateMs, seekMs, captureMs, pipeMs, encoderCloseMs:performance.now()-closing};
   }
 
   function validate(file, count, final) {

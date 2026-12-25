@@ -79,7 +79,16 @@ with tempfile.TemporaryDirectory() as tmp:
             assert b'Durasi WAV' in render('wrong.mp4', False)
             assert not (project/'wrong.mp4').exists()
             env['DURATION'] = '7'
-            assert b'rendered: 14' in render('a.mp4')
+            log = render('a.mp4')
+            assert b'rendered: 14' in log
+            for key in (b'evaluateMs', b'seekMs', b'captureMs', b'pipeMs', b'encoderCloseMs'):
+                assert log.count(key + b':') == 2
+            def metric(key):
+                return float(re.findall(key + rb': ([0-9.]+)', log)[-1])
+            assert abs(metric(b'renderFPS') * metric(b'totalSeconds') - 14) < 1e-6
+            assert abs(metric(b'visualFPS') * metric(b'visualEncodeSeconds') - 14) < 1e-6
+            cached = render('cached.mp4')
+            assert b'reused: 14' in cached and b'renderFPS: null' in cached and b'visualFPS: null' in cached
             cache, = (project / 'work').glob('segments-*')
             for f in cache.glob('f11.mp4*'):
                 f.unlink()
