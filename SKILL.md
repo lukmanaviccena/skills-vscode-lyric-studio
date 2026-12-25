@@ -68,14 +68,14 @@ sources=()
 for f in assets/source.{mp3,wav,m4a}; do if [[ -s $f ]]; then sources+=("$f"); fi; done
 [[ ${#sources[@]} == 1 ]] || { echo 'Siapkan tepat satu rekaman sumber.' >&2; exit 1; }
 node "$K/scripts/extract_audio_beats.mjs" --input "${sources[0]}" \
-  --start 141.75 --duration 36 --fade-in 0.15 --fade-out 0.45 --outdir assets
+  --start 40 --duration 36 --outro 4 --fade-in 0 --fade-out 0 --outdir assets
 ```
 
-Sesuaikan nama berkas, awal dan durasi dengan audio pengguna. Skrip sudah menerapkan fade. Jangan encode ulang.
+Contoh ini untuk potongan 40–76 detik dan penutup hening empat detik yang disetujui. Sesuaikan dengan brief. `--duration` mengukur bagian rekaman saja. `--outro` (default 0) menambahkan hening dan nol pada envelope tanpa menggeser timestamp. Gunakan jumlah keduanya untuk `META.duration`. Jika pengguna meminta durasi video tetap, sisihkan waktu penutup saat memilih potongan. Jangan memotong kata atau menambah durasi tanpa izin.
 
 ### 3. Timestamp lirik
 
-Jika pengguna memberi lirik, gunakan untuk memandu ejaan. Jika tidak, transkripsikan tanpa prompt. Jangan terjemahkan atau parafrase.
+Jika pengguna memberi lirik, simpan versi lengkap tanpa perubahan. Pilih bagian yang terdengar dalam klip sebagai assets/lyrics-clip.txt untuk memandu ejaan dan lint. Jangan memasukkan lirik seluruh lagu untuk satu potongan. Abaikan hasil Whisper di bagian hening dan periksa urutan serta pengulangan secara manual. Jika tidak, transkripsikan tanpa prompt. Jangan terjemahkan atau parafrase.
 
 ```bash
 set -euo pipefail
@@ -83,7 +83,7 @@ source "$HOME/workspace/production-video/config/production.env"
 cd "$P/projects/lagu-contoh"
 K="$HOME/workspace/custom-skills/vscode_lyric_studio"
 prompt=()
-if [[ -s assets/lyrics.txt ]]; then prompt=(--prompt "$(<assets/lyrics.txt)"); fi
+if [[ -s assets/lyrics-clip.txt ]]; then prompt=(--prompt "$(<assets/lyrics-clip.txt)"); fi
 "$P/python-venv/bin/python" "$K/scripts/transcribe_lyrics.py" assets/edit.wav \
   "${prompt[@]}" --json assets/word_timings.json
 ```
@@ -143,7 +143,7 @@ source "$HOME/workspace/production-video/config/production.env"
 cd "$P/projects/lagu-contoh"
 K="$HOME/workspace/custom-skills/vscode_lyric_studio"
 lyrics=assets/word_timings.json
-if [[ -s assets/lyrics.txt ]]; then lyrics=assets/lyrics.txt; fi
+if [[ -s assets/lyrics-clip.txt ]]; then lyrics=assets/lyrics-clip.txt; fi
 node "$K/scripts/lint_choreography.mjs" src/choreography.js --lyrics "$lyrics"
 ```
 
@@ -164,8 +164,14 @@ sleep 1
 kill -0 "$SRV"
 WIDTH=360 HEIGHT=640 STILL_TIMES="1.0,4.0,8.0,12.0,16.0,20.0,24.0,28.0,31.0" \
 STUDIO_URL="http://127.0.0.1:4174/?capture=1" node "$K/scripts/render.mjs"
-ffmpeg -v error -n -pattern_type glob -i 'previews/still_*.jpg' \
-  -vf "scale=180:320,tile=3x3" previews/contact_sheet.jpg
+list=$(mktemp previews/stills.XXXXXXXX)
+printf '%s\n' previews/still_*.jpg | sort -V | while IFS= read -r image; do
+  [[ ${image##*/} =~ ^still_[0-9]+[.][0-9]{2}[.]jpg$ ]] || exit 1
+  printf "file '%s'\n" "${image##*/}"
+done > "$list"
+[[ $(wc -l < "$list") == 9 ]]
+ffmpeg -v error -n -f concat -safe 1 -i "$list" \
+  -vf "scale=180:320,tile=3x3" -frames:v 1 previews/contact_sheet.jpg
 ```
 
 Periksa contact sheet: tanpa error konsol/WebGL, ≥ 5 warna sintaks terlihat, hero bloom menyala, caret seimbang, branding rapi, minimap tidak menutup kode, dropdown IntelliSense tidak terpotong, latar hitam murni, baris terakhir bersih di atas panel terminal.
@@ -181,19 +187,20 @@ PORT=4174 node server.mjs & SRV=$!
 trap 'kill "$SRV" 2>/dev/null || true' EXIT
 sleep 1
 kill -0 "$SRV"
+unset DURATION STILL_TIMES
 STUDIO_URL="http://127.0.0.1:4174/?capture=1" AUDIO_WAV="$PWD/assets/edit.wav" \
 OUTPUT_MP4="$PWD/exports/$(basename "$PWD").mp4" FPS=24 node "$K/scripts/render.mjs"
 
 ```
 
-Untuk 30 fps, sesuaikan `META.fps` dan `FPS=30`. Jangan ubah envelope audio 120 Hz. Sebelum render panjang, ukur waktu dan RAM klip 2 detik dengan `DURATION=2` dan nama keluaran terpisah. Berkas final sudah FastStart. Jangan encode dua kali.
+Untuk 30 fps, sesuaikan `META.fps` dan `FPS=30`. Jangan ubah envelope audio 120 Hz. Sebelum render panjang, ukur waktu (RAM opsional) untuk klip 2 detik dengan `DURATION=2` dan nama keluaran terpisah. Berkas final sudah FastStart. Jangan encode dua kali.
 
 ### Sesi dan pemulihan
 
 - Pakai Chrome non-root dengan sandbox. Hanya pada container Linux terisolasi yang mewajibkan root dan setelah meninjau kode serta aset lokal, jalankan satu perintah render dengan awalan `MUSE_VSCODE_TRUSTED_ROOT=1`. Ini menonaktifkan sandbox. Jangan simpan di CORE, profil atau konfigurasi global.
-- Satu proses dan satu browser per project. Pastikan server lokal menyajikan project aktif. Jangan mengubah source atau aset selama render. Simpan log per revisi. Renderer memeriksa RAM sebelum startup, mengulang maksimal tiga kali tiap 30 detik bila kurang, lalu keluar TERTUNDA RAM. Jangan bungkus dengan polling lagi. Saat sesi aktif, periksa ambang stop 100 MiB tiap frame dan batas swap aktif 150 MiB.
+- Satu proses dan satu browser per project. Pastikan server lokal menyajikan project aktif. Jangan mengubah source atau aset selama render. Simpan log per revisi. Metrik VM opsional, hanya untuk laporan. Mulai tanpa ambang RAM, swap, CPU atau disk. Jangan menunggu atau menghentikan proses berdasarkan metrik tersebut.
 - Setiap sekitar enam detik, renderer memeriksa decode, format dan jumlah frame video tanpa audio, lalu menyimpan segmen dan SHA-256 di work/segments-<hash>/. Bila terputus, jalankan perintah sama dari project yang sama. Hanya pasangan segmen dan checksum valid yang dipakai ulang. Arsipkan pasangan rusak atau tidak lengkap di luar cache sebelum mengulang. Jangan mengimpor segmen workaround lama. Gunakan nama baru bila ekspor sudah ada.
-- Catat waktu tunggu, startup, visual termasuk encoding, verifikasi, mux dan QA. Pisahkan frame baru dan reuse. Periksa dua sisi tiap sambungan, pergantian vokal, popup dan Terminal Dive sebelum fade pada ukuran ponsel. Jika baris terakhir terlalu gelap, geser fade setelah teks terbaca dan periksa ulang. Tandai repetisi, kata lemah dan token gabungan Whisper untuk konfirmasi pengguna. Jangan mengarang timestamp.
+- Catat waktu startup, visual termasuk encoding, verifikasi, mux dan QA. Pisahkan frame baru dan reuse. Periksa dua sisi tiap sambungan, pergantian vokal, popup dan Terminal Dive sebelum fade pada ukuran ponsel. Jika baris terakhir terlalu gelap, geser fade setelah teks terbaca dan periksa ulang. Tandai repetisi, kata lemah dan token gabungan Whisper untuk konfirmasi pengguna. Jangan mengarang timestamp.
 
 Verifikasi wajib:
 
@@ -219,7 +226,7 @@ ffmpeg -hide_banner -nostats -i "exports/$(basename "$PWD").mp4" -filter_complex
 
 - Tanpa WebGL yang andal: hentikan render dan laporkan hasil uji SwiftShader.
 - Lirik tidak tersedia: pakai transkripsi lokal; jangan mengarang lirik atau menerjemahkan.
-- RAM tersedia di bawah 1 GiB: tunda render penuh. Still perlu minimal 512 MiB. Periksa juga batas cgroup dan aturan `video_production`.
+- Bila proses gagal, catat exit code dan stderr. Pertahankan checkpoint yang valid.
 
 ## Jangan
 

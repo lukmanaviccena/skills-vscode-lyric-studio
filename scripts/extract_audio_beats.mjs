@@ -27,13 +27,15 @@ function parseArgs(argv) {
 
 const args = parseArgs(process.argv.slice(2));
 if (!args.input) {
-  console.error('Usage: node extract_audio_beats.mjs --input <song.mp3|wav> [--start 0] [--duration 36] [--fade-in 0.14] [--fade-out 1.6] [--outdir ./assets]');
+  console.error('Usage: node extract_audio_beats.mjs --input <song.mp3|wav> [--start 0] [--duration 36] [--outro 0] [--fade-in 0.14] [--fade-out 1.6] [--outdir ./assets]');
   process.exit(1);
 }
 
 const inputPath = path.resolve(args.input);
 const startSec = Number(args.start || 0);
 const durationSec = Number(args.duration || 36);
+const outro = Number(args.outro ?? 0);
+if (!Number.isFinite(outro) || outro < 0 || outro > 45) throw new Error('Outro harus 0–45 detik');
 const fadeIn = Number(args['fade-in'] || 0.14);
 const fadeOut = Number(args['fade-out'] || 1.6);
 const fps = 120; // Sampel envelope per detik, bukan FPS ekspor.
@@ -54,6 +56,7 @@ const fadeOutStart = Math.max(0, durationSec - fadeOut);
 const af = [
   fadeIn > 0 ? `afade=t=in:st=0:d=${fadeIn.toFixed(3)}` : null,
   fadeOut > 0 ? `afade=t=out:st=${fadeOutStart.toFixed(3)}:d=${fadeOut.toFixed(3)}` : null,
+  outro ? 'aresample=48000,apad=pad_len=' + Math.round(outro * 48000) : null,
 ].filter(Boolean).join(',');
 
 function runFF(ffArgs) {
@@ -75,7 +78,7 @@ runFF([
 function decodeMonoF32(filterStr) {
   const sr = 12000;
   const res = spawnSync('ffmpeg', [
-    '-v', 'error', '-i', wavPath,
+    '-v', 'error', '-i', wavPath, '-t', String(durationSec),
     ...(filterStr ? ['-af', filterStr] : []),
     '-ac', '1', '-ar', String(sr), '-f', 'f32le', 'pipe:1',
   ], { maxBuffer: 64 * 1024 * 1024, windowsHide: true });
@@ -84,6 +87,12 @@ function decodeMonoF32(filterStr) {
   return { sr, samples: new Float32Array(buf.buffer, buf.byteOffset, Math.floor(buf.byteLength / 4)) };
 }
 
+if (outro) {
+  const probe = spawnSync('ffprobe', ['-v','error','-select_streams','a:0','-show_entries','stream=duration_ts','-of','csv=p=0',wavPath], {encoding:'utf8'});
+  if (probe.status !== 0 || Number(probe.stdout.trim()) !== Math.round(durationSec * 48000) + Math.round(outro * 48000)) {
+    throw new Error('Periksa panjang potongan dan outro, WAV tidak sesuai target');
+  }
+}
 const full = decodeMonoF32(null);
 if (full.samples.length < (durationSec - 0.02) * full.sr) throw new Error('Potongan melebihi panjang audio. Periksa edit.wav sebelum mengulang.');
 const low = decodeMonoF32('lowpass=f=150');
@@ -170,10 +179,16 @@ for (let p = 0; p < bestLag; p++) {
 }
 const beatPhase = Number((bestPhaseIdx / fps).toFixed(4));
 
+const duration = durationSec + outro;
+const samples = Math.round(duration * fps);
+while (kick_120hz.length < samples) {
+  kick_120hz.push(0);
+  vocal_120hz.push(0);
+}
 const payload = {
   fps,
-  duration: durationSec,
-  totalFrames,
+  duration,
+  totalFrames: samples,
   bpm,
   beatPhase,
   kick_120hz,
@@ -182,4 +197,4 @@ const payload = {
 
 await fs.writeFile(envPath, JSON.stringify(payload), {flag: 'wx'});
 console.log('=== AUDIO EXTRACTION COMPLETE ===');
-console.log({ wavPath, envPath, durationSec, envelopeHz: fps, samples: totalFrames, bpm, beatPhase });
+console.log({ wavPath, envPath, duration, envelopeHz: fps, samples, bpm, beatPhase });

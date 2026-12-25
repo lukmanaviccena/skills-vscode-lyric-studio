@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
-import { setTimeout as sleep } from 'node:timers/promises';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { existsSync, readFileSync, statfsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
@@ -25,23 +24,7 @@ const OUTPUT_MP4 = path.resolve(process.env.OUTPUT_MP4 || path.join(CWD, 'export
 const STILL_TIMES = (process.env.STILL_TIMES || '').split(',').map((s) => s.trim()).filter(Boolean).map(Number);
 assert(STILL_TIMES.every(n => Number.isFinite(n) && n >= 0), 'STILL_TIMES tidak valid');
 
-const mib = 1024 ** 2;
 const read = file => existsSync(file) ? readFileSync(file, 'utf8').trim() : '';
-function guard(dir, min = 100) {
-  const disk = statfsSync(dir);
-  assert(disk.bavail * disk.bsize >= 5 * 1024 * mib, 'Ruang kosong kurang dari 5 GiB');
-  if (process.platform !== 'linux') return;
-  const info = read('/proc/meminfo');
-  const kb = key => Number(info.match(new RegExp(`^${key}:\\s+(\\d+)`, 'm'))?.[1]) / 1024;
-  let ram = kb('MemAvailable');
-  const max = read('/sys/fs/cgroup/memory.max');
-  const swap = read('/sys/fs/cgroup/memory.swap.max');
-  if (Number(swap) > 0) assert(Number(swap) - Number(read('/sys/fs/cgroup/memory.swap.current')) >= 150 * mib, 'Swap cgroup kurang dari 150 MiB');
-  if (max && max !== 'max') ram = Math.min(ram, (Number(max) - Number(read('/sys/fs/cgroup/memory.current'))) / mib);
-  assert(Number.isFinite(ram), 'MemAvailable tidak terbaca');
-  assert(swap === '0' || !kb('SwapTotal') || kb('SwapFree') >= 150, 'Swap tersisa kurang dari 150 MiB');
-  if (ram < min) throw Object.assign(new Error('TERTUNDA RAM: ' + Math.floor(ram) + ' MiB, perlu ' + min), { lowRam: true });
-}
 
 const P = process.env.P || '';
 const modulePaths = [
@@ -66,16 +49,6 @@ assert(!root || process.env.MUSE_VSCODE_TRUSTED_ROOT === '1', 'Gunakan Chrome no
 if (!STILL_TIMES.length) assert(!existsSync(OUTPUT_MP4), 'Output sudah ada: ' + OUTPUT_MP4);
 const started = performance.now();
 const seconds = since => (performance.now() - since) / 1000;
-for (let retry = 0; ; retry++) {
-  try { guard(outputDir, STILL_TIMES.length && WIDTH <= 360 ? 512 : 1024); break; }
-  catch (e) {
-    if (!e.lowRam || retry === 3) throw e;
-    console.warn(e.message, 'cek ulang dalam 30 detik');
-    await sleep(30000);
-  }
-}
-const launch = performance.now();
-const waitSeconds = (launch - started) / 1000;
 let staging;
 
 const browser = await puppeteer.launch({
@@ -114,7 +87,6 @@ async function render() {
     const names = STILL_TIMES.map(t => path.join(outputDir, 'still_' + t.toFixed(2) + '.jpg'));
     assert(new Set(names).size === names.length && !names.some(f => existsSync(f)), 'Nama preview ganda atau sudah ada');
     for (const t of STILL_TIMES) {
-      guard(outputDir, 100);
       const b64 = await page.evaluate((time) => {
         const diag = window.__seek(time);
         if (!diag?.finite) throw new Error('Non-finite camera/scene at t=' + time);
@@ -128,12 +100,18 @@ async function render() {
     return;
   }
 
-  const metaDuration = await page.evaluate(() => Number(window.webContentStudio?.meta?.duration || 36));
+  const metaDuration = await page.evaluate(() => Number(window.webContentStudio?.meta?.duration));
+  assert(Number.isFinite(metaDuration) && metaDuration > 0, 'META.duration tidak valid');
   const DURATION = Number(process.env.DURATION || metaDuration);
   assert.ok(Number.isFinite(DURATION) && DURATION > 0 && DURATION <= metaDuration, 'durasi tidak valid');
   const TOTAL_FRAMES = Math.round(FPS * DURATION);
 
   assert.ok(TOTAL_FRAMES > 0, 'durasi kurang dari satu frame');
+  const audio = spawnSync('ffprobe', ['-v','error','-select_streams','a:0','-show_entries','stream=duration','-of','csv=p=0',AUDIO_WAV], {encoding:'utf8'});
+  const audioSeconds = Number(audio.stdout?.trim());
+  assert(audio.status === 0 && Number.isFinite(audioSeconds) && audioSeconds > 0 &&
+    audioSeconds + 1 / FPS >= TOTAL_FRAMES / FPS && (DURATION < metaDuration || Math.abs(audioSeconds - metaDuration) <= 1 / FPS),
+    audio.stderr || 'Durasi WAV tidak sesuai timeline. Periksa potongan dan outro.');
   staging = await fs.mkdtemp(path.join(outputDir, '.render-'));
   const candidate = path.join(staging, 'candidate.mp4');
   assert.ok(!existsSync(OUTPUT_MP4), `Output sudah ada: ${OUTPUT_MP4}`);
@@ -144,14 +122,13 @@ async function render() {
   const cache = path.join(CWD, 'work', 'segments-' + fingerprint);
   await fs.mkdir(cache, { recursive: true });
   const list = [];
-  console.log({ waitSeconds, startupSeconds: seconds(launch), cache });
+  console.log({ startupSeconds: seconds(started), cache });
   let reused = 0;
   const run = args => {
     const result = spawnSync('ffmpeg', ['-nostdin', '-n', '-v', 'error', '-xerror', ...args], {encoding:'utf8', windowsHide:true});
     assert.equal(result.status, 0, result.stderr || 'FFmpeg gagal');
   };
   for (let start = 0, end; start < TOTAL_FRAMES; start = end) {
-    guard(outputDir);
     end = Math.min(start + 6 * FPS, TOTAL_FRAMES);
     // Samakan jeda DTS awal x264 saat concat: segmen terakhir perlu minimal tiga frame untuk dua B-frame.
     if (TOTAL_FRAMES - end > 0 && TOTAL_FRAMES - end < 3) end = TOTAL_FRAMES - 3;
@@ -167,7 +144,6 @@ async function render() {
     }
     const tick = performance.now();
     await encode(start, end, tmp);
-    guard(outputDir);
     const verify = performance.now();
     validate(tmp, end-start, false);
     const checksum = hash(readFileSync(tmp));
@@ -178,7 +154,6 @@ async function render() {
     console.log({start, end, visualEncodeSeconds:(verify-tick)/1000, verifySeconds:seconds(verify)});
   }
   await browser.close();
-  guard(outputDir);
   const mux = performance.now();
   const manifest = path.join(cache, path.basename(staging).slice(1) + '.txt');
   await fs.writeFile(manifest, list.join('\n') + '\n', {flag:'wx'});
@@ -217,7 +192,6 @@ async function render() {
 
     for (let frame = start; frame < end; frame++) {
       if (encoderExit !== null) throw new Error('FFmpeg exited early: ' + ffErr);
-      guard(outputDir);
       const time = frame / FPS;
       const b64 = await page.evaluate((t) => {
         const diag = window.__seek(t);
@@ -251,10 +225,11 @@ async function render() {
     assert.equal(v.height, HEIGHT, 'tinggi salah');
     assert.equal(Number(v.nb_read_frames), count, 'jumlah frame salah');
     assert(Math.abs(Number(v.duration) - count / FPS) < 0.001, 'Durasi segmen salah');
-    assert(v.codec_name === 'h264' && v.pix_fmt === 'yuv420p' && v.color_space === 'bt709', 'Format video salah');
+    assert(v.codec_name === 'h264' && v.pix_fmt === 'yuv420p' && [v.color_space, v.color_transfer, v.color_primaries].every(c => c === 'bt709'), 'Format video salah');
     assert(!probe.stderr.trim(), probe.stderr);
     if (!final) return;
     assert.ok(a, 'audio stream hilang');
+    assert([v,a].every(s => Math.abs(Number(s.start_time)) <= 1 / FPS), 'Offset stream melebihi satu frame');
     assert.ok(Math.abs(Number(a.duration) - Number(v.duration)) <= 1 / FPS, 'Durasi audio dan video berbeda lebih dari satu frame');
     assert(a.codec_name === 'aac' && a.channels === 2 && a.sample_rate === '48000', 'Format ekspor tidak sesuai');
   }

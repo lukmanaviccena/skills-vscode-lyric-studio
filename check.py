@@ -40,6 +40,26 @@ with tempfile.TemporaryDirectory() as tmp:
         with wave.open(str(project / 'assets/edit.wav'), 'wb') as wav:
             wav.setparams((2, 2, 48000, 0, 'NONE', ''))
             wav.writeframes(bytes(48000 * 4 * 7))
+        fixture = Path(tmp) / 'fixture.wav'
+        with wave.open(str(fixture), 'wb') as wav:
+            wav.setparams((2, 2, 48000, 0, 'NONE', ''))
+            wav.writeframes(bytes(96000) + b'\x01\x01' * 2 + bytes(95996))
+        for tail in (0, 4):
+            folder = Path(tmp) / str(tail)
+            subprocess.run(['node', root / 'scripts/extract_audio_beats.mjs', '--input', fixture,
+                            '--duration', '1', '--outro', str(tail), '--fade-in', '0', '--fade-out', '0',
+                            '--outdir', folder], check=True, stdout=subprocess.DEVNULL)
+            data = json.loads((folder / 'edit_envelopes.json').read_text())
+            with wave.open(str(folder / 'edit.wav')) as wav:
+                assert wav.getnframes() == (1 + tail) * 48000
+                pcm = wav.readframes(wav.getnframes())
+            assert data['duration'] == 1 + tail and data['totalFrames'] == 120 * (1 + tail)
+            if not tail:
+                original, reference = pcm, data
+            else:
+                assert pcm == original + bytes(4 * 48000 * tail)
+                for channel in ('kick_120hz', 'vocal_120hz'):
+                    assert data[channel] == reference[channel] + [0] * (tail * 120)
         envelope = [0] * 4320
         (project / 'assets/edit_envelopes.json').write_text(json.dumps(dict(fps=120, kick_120hz=envelope, vocal_120hz=envelope)))
         with socket.socket() as sock:
@@ -55,6 +75,10 @@ with tempfile.TemporaryDirectory() as tmp:
                                         env=dict(env, OUTPUT_MP4=name), capture_output=True, timeout=150)
                 assert (result.returncode == 0) == ok, result.stderr
                 return result.stdout + result.stderr
+            env['DURATION'] = '36'
+            assert b'Durasi WAV' in render('wrong.mp4', False)
+            assert not (project/'wrong.mp4').exists()
+            env['DURATION'] = '7'
             assert b'rendered: 14' in render('a.mp4')
             cache, = (project / 'work').glob('segments-*')
             for f in cache.glob('f11.mp4*'):
